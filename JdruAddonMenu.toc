@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: jdru Addon Menu
+## Title: Jdru Addon Menu
 ## Notes: Moves addon minimap buttons into one tidy dropdown on the minimap.
 ## Author: jdrudev
 ## Version: @project-version@
