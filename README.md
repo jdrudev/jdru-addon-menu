@@ -42,7 +42,8 @@ Slash command: `/addonmenu` (or `/amenu`) followed by
 
 Every slash command is also in **Options > AddOns > jdru's Addon Menu**:
 a Pinned checkbox, Downwards / Upwards choice, and Reset position and
-Rescan buttons. The auto-close settings are only there. Typing `/addonmenu` on its own opens that panel.
+Rescan buttons. The auto-close settings are only there. Typing `/addonmenu` on
+its own opens that panel.
 
 ## What gets collected
 

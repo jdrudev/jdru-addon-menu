@@ -2,3 +2,4 @@
 *.zip
 .release/
 .claude/
+deploy.ps1

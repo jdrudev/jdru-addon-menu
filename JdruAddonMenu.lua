@@ -2,6 +2,7 @@
 -- Collects addon minimap buttons into a single dropdown attached to the minimap.
 
 local ADDON_NAME = ...
+local TITLE = "Jdru's Addon Menu"
 
 ----------------------------------------------------------------------
 -- Settings
@@ -11,14 +12,14 @@ local ROW_HEIGHT  = 20
 local ICON_SIZE   = 16
 local MAX_ROWS    = 20   -- rows per column before wrapping to a new column
 local PADDING     = 8
-local MENU_GAP    = 2    -- space between the button and the list
+local MENU_GAP    = 2    -- space between the button and the list or options
 local DEFAULT_ANGLE = 225 -- degrees around the minimap (225 = bottom-left)
 
 local DEFAULTS = {
-    locked    = true,     -- "pinned": can't be dragged
-    direction = "DOWN",   -- "DOWN" or "UP"
-    point     = nil,      -- saved free position when unpinned and moved
-    ignore    = {},       -- [key] = true -> leave that button on the minimap
+    locked     = true,    -- "pinned": can't be dragged
+    direction  = "DOWN",  -- "DOWN" or "UP"
+    point      = nil,     -- saved free position when unpinned and moved
+    ignore     = {},      -- [key] = true -> leave that button on the minimap
     autoClose  = true,    -- close the list when the mouse stays away from it
     openGrace  = 3,       -- Y: seconds after opening before auto-close can happen
     closeDelay = 1.5,     -- X: seconds the mouse must be away before it closes
@@ -36,7 +37,7 @@ local db
 ----------------------------------------------------------------------
 local IGNORE_PATTERNS = {
     "^Minimap", "^MiniMap", "^GameTimeFrame", "^TimeManager", "^QueueStatus",
-    "^ExpansionLanding", "^GarrisonLanding", "^AddonCompartment", "^AddonMenu",
+    "^ExpansionLanding", "^GarrisonLanding", "^AddonCompartment", "^JdruAddonMenu",
     "^LibDBIcon10_",          -- handled through LibDBIcon directly
     "^GatherMatePin", "^GatherNote", "^HandyNotes", "^TomTom", "^Questie",
     "Pin%d*$", "Blip", "POI", "Node%d*$",
@@ -61,6 +62,8 @@ hiddenParent:Hide()
 ----------------------------------------------------------------------
 -- Helpers
 ----------------------------------------------------------------------
+local function Print(msg) print("|cff33ff99" .. TITLE .. "|r: " .. msg) end
+
 local function StripCodes(s)
     s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     s = s:gsub("|T.-|t", ""):gsub("|A.-|a", "")
@@ -277,7 +280,7 @@ end
 ----------------------------------------------------------------------
 -- The dropdown list
 ----------------------------------------------------------------------
-local menu = CreateFrame("Frame", "AddonMenuList", UIParent, "BackdropTemplate")
+local menu = CreateFrame("Frame", "JdruAddonMenuList", UIParent, "BackdropTemplate")
 menu:SetFrameStrata("DIALOG")
 menu:SetClampedToScreen(true)
 menu:EnableMouse(true)
@@ -290,7 +293,7 @@ menu:SetBackdrop({
 })
 menu:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
 menu:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-tinsert(UISpecialFrames, "AddonMenuList") -- Escape closes it
+tinsert(UISpecialFrames, "JdruAddonMenuList") -- Escape closes it
 
 local emptyText = menu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 emptyText:SetPoint("CENTER")
@@ -410,27 +413,30 @@ local function GetRow(i)
     return row
 end
 
-local function AnchorMenu()
+-- Shared by the list (left-click) and the options menu (right-click).
+local function AnchorBeside(frame)
     -- Sits beside the button, never above or below it, so clamping to the top
-    -- or bottom of the screen can't push the list over the button. Opens to the
+    -- or bottom of the screen can't push the frame over the button. Opens to the
     -- left unless it doesn't fit there and the right has more room.
     local openRight = false
     local left, right = toggle:GetLeft(), toggle:GetRight()
     if left and right then
-        local scale = toggle:GetEffectiveScale() / menu:GetEffectiveScale()
+        local scale = toggle:GetEffectiveScale() / frame:GetEffectiveScale()
         local roomLeft = left * scale - MENU_GAP
         local roomRight = UIParent:GetWidth() - right * scale - MENU_GAP
-        openRight = roomLeft < menu:GetWidth() and roomRight > roomLeft
+        openRight = roomLeft < frame:GetWidth() and roomRight > roomLeft
     end
 
     local edge = db.direction == "UP" and "BOTTOM" or "TOP"
-    menu:ClearAllPoints()
+    frame:ClearAllPoints()
     if openRight then
-        menu:SetPoint(edge .. "LEFT", toggle, edge .. "RIGHT", MENU_GAP, 0)
+        frame:SetPoint(edge .. "LEFT", toggle, edge .. "RIGHT", MENU_GAP, 0)
     else
-        menu:SetPoint(edge .. "RIGHT", toggle, edge .. "LEFT", -MENU_GAP, 0)
+        frame:SetPoint(edge .. "RIGHT", toggle, edge .. "LEFT", -MENU_GAP, 0)
     end
 end
+
+local function AnchorMenu() AnchorBeside(menu) end
 
 local function BuildMenu()
     Scan()
@@ -530,7 +536,7 @@ end)
 ----------------------------------------------------------------------
 -- The minimap toggle button
 ----------------------------------------------------------------------
-toggle = CreateFrame("Button", "AddonMenuToggleButton", Minimap)
+toggle = CreateFrame("Button", "JdruAddonMenuToggleButton", Minimap)
 toggle:SetSize(31, 31)
 toggle:SetFrameStrata("MEDIUM")
 toggle:SetFrameLevel(Minimap:GetFrameLevel() + 8)
@@ -591,13 +597,16 @@ toggle:SetScript("OnDragStop", function(self)
     PlaceToggle()
 end)
 
+local optionsOpen = false
+local optionsClosedAt, mouseDownAt
+
 local function OpenOptions(owner)
     if not MenuUtil or not MenuUtil.CreateContextMenu then
-        print("|cff33ff99jdru's Addon Menu|r: type /addonmenu for options.")
+        Print("type /addonmenu for options.")
         return
     end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("jdru's Addon Menu")
+    local options = MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(TITLE)
         root:CreateCheckbox("Pinned (can't drag)",
             function() return db.locked end,
             function() db.locked = not db.locked end)
@@ -635,22 +644,36 @@ local function OpenOptions(owner)
         end
         if #keys == 0 then sub:CreateTitle("None found") end
     end)
+    if not options then return end
+
+    optionsOpen = true
+    options:SetClosedCallback(function()
+        optionsOpen = false
+        optionsClosedAt = GetTime()
+    end)
+    AnchorBeside(options) -- Blizzard opens it at the cursor
 end
+
+toggle:SetScript("OnMouseDown", function() mouseDownAt = GetTime() end)
 
 toggle:SetScript("OnClick", function(self, mouseButton)
     GameTooltip:Hide()
     if mouseButton == "RightButton" then
         menu:Hide()
-        OpenOptions(self)
+        -- Pressing the mouse outside the options menu closes it, so if this very
+        -- click closed it, leave it closed (like left-click does with the list).
+        if not optionsClosedAt or optionsClosedAt ~= mouseDownAt then
+            OpenOptions(self)
+        end
     else
         ToggleMenu()
     end
 end)
 
 toggle:SetScript("OnEnter", function(self)
-    if menu:IsShown() then return end
+    if menu:IsShown() or optionsOpen then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("jdru's Addon Menu")
+    GameTooltip:SetText(TITLE)
     GameTooltip:AddLine("Left-click: show addons", 1, 1, 1)
     GameTooltip:AddLine("Right-click: options", 1, 1, 1)
     if not db.locked then GameTooltip:AddLine("Drag: move", 1, 1, 1) end
@@ -661,8 +684,6 @@ toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
 ----------------------------------------------------------------------
 -- Actions (shared by the slash command and the Options panel)
 ----------------------------------------------------------------------
-local function Print(msg) print("|cff33ff99jdru's Addon Menu|r: " .. msg) end
-
 local panel -- forward declaration; refreshed after each action
 
 local function RefreshPanel()
@@ -706,7 +727,7 @@ local function Rescan()
 end
 
 ----------------------------------------------------------------------
--- Options > AddOns > Addon Menu
+-- Options > AddOns > jdru's Addon Menu
 ----------------------------------------------------------------------
 local settingsCategory
 
@@ -718,7 +739,7 @@ local function CreateOptionsPanel()
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("jdru's Addon Menu")
+    title:SetText(TITLE)
 
     local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
@@ -843,7 +864,7 @@ local function CreateOptionsPanel()
     end
     panel:SetScript("OnShow", panel.Refresh)
 
-    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, "jdru's Addon Menu")
+    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, TITLE)
     Settings.RegisterAddOnCategory(settingsCategory)
 end
 
@@ -857,10 +878,9 @@ end
 ----------------------------------------------------------------------
 -- Slash command
 ----------------------------------------------------------------------
-
-SLASH_ADDONMENU1 = "/addonmenu"
-SLASH_ADDONMENU2 = "/amenu"
-SlashCmdList.ADDONMENU = function(msg)
+SLASH_JDRUADDONMENU1 = "/addonmenu"
+SLASH_JDRUADDONMENU2 = "/amenu"
+SlashCmdList.JDRUADDONMENU = function(msg)
     local cmd = strtrim(msg or ""):lower()
     if cmd == "lock" or cmd == "pin" then
         SetPinned(true); Print("pinned.")
@@ -873,7 +893,7 @@ SlashCmdList.ADDONMENU = function(msg)
     elseif cmd == "rescan" then
         Print("rescanned - " .. Rescan() .. " button(s) in the menu.")
     elseif cmd == "" and OpenSettings() then
-        -- bare /addonmenu opens Options > AddOns > Addon Menu
+        -- bare /addonmenu opens Options > AddOns > jdru's Addon Menu
     else
         Print("/addonmenu pin | unpin | up | down | reset | rescan")
         Print("/addonmenu on its own opens the options panel.")
@@ -889,8 +909,8 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
-        AddonMenuDB = AddonMenuDB or {}
-        db = AddonMenuDB
+        JdruAddonMenuDB = JdruAddonMenuDB or {}
+        db = JdruAddonMenuDB
         for k, v in pairs(DEFAULTS) do
             if db[k] == nil then db[k] = (type(v) == "table") and {} or v end
         end

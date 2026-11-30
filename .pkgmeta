@@ -3,4 +3,4 @@ package-as: JdruAddonMenu
 ignore:
   - .github
   - assets
-  - .claude
+  - deploy.ps1
