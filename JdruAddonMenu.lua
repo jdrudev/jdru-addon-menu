@@ -10,7 +10,11 @@ local TITLE = "Jdru's Addon Menu"
 local MAX_CHARS   = 30   -- label length limit (characters, not bytes)
 local ROW_HEIGHT  = 20
 local ICON_SIZE   = 16
-local MAX_ROWS    = 20   -- rows per column before wrapping to a new column
+local STAR_SIZE   = 12
+local STAR_WIDTH  = 20   -- clickable width of the favourite star
+local HANDLE_WIDTH = 16  -- drag handle on favourites, left of the star
+local SEPARATOR_HEIGHT = 9 -- gap between favourites and the rest
+local MIN_ROWS    = 5    -- shortest the list can be resized to
 local PADDING     = 8
 local MENU_GAP    = 2    -- space between the button and the list or options
 local DEFAULT_ANGLE = 225 -- degrees around the minimap (225 = bottom-left)
@@ -20,6 +24,8 @@ local DEFAULTS = {
     direction  = "DOWN",  -- "DOWN" or "UP"
     point      = nil,     -- saved free position when unpinned and moved
     ignore     = {},      -- [key] = true -> leave that button on the minimap
+    favourites = {},      -- [key] = position -> listed first, above the separator
+    maxRows    = 20,      -- rows before the list adds another column
     autoClose  = true,    -- close the list when the mouse stays away from it
     openGrace  = 3,       -- Y: seconds after opening before auto-close can happen
     closeDelay = 1.5,     -- X: seconds the mouse must be away before it closes
@@ -299,7 +305,52 @@ local emptyText = menu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 emptyText:SetPoint("CENTER")
 emptyText:SetText("No addon buttons found")
 
+local separator = menu:CreateTexture(nil, "ARTWORK")
+separator:SetColorTexture(0.6, 0.6, 0.6, 0.5)
+separator:SetHeight(1)
+separator:Hide()
+
 local rows = {}
+local BuildMenu -- forward declaration; clicking a star rebuilds the list
+local reorder   -- favourite drag state, nil unless dragging
+local layout = { favCount = 0, cols = 1, rowWidth = 1 } -- as last built
+
+-- All favourites in order, including ones that aren't in the list right now.
+local function FavouriteKeys()
+    local keys = {}
+    for key in pairs(db.favourites) do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b)
+        local posA, posB = db.favourites[a], db.favourites[b]
+        posA = type(posA) == "number" and posA or math.huge
+        posB = type(posB) == "number" and posB or math.huge
+        if posA ~= posB then return posA < posB end
+        local nameA, nameB = a:sub(5):lower(), b:sub(5):lower() -- without "ldb:" / "btn:"
+        if nameA ~= nameB then return nameA < nameB end
+        return a < b
+    end)
+    return keys
+end
+
+local function SaveFavouriteOrder(keys)
+    for i, key in ipairs(keys) do db.favourites[key] = i end
+end
+
+local function AddFavourite(key)
+    local keys = FavouriteKeys()
+    keys[#keys + 1] = key
+    SaveFavouriteOrder(keys)
+end
+
+-- Moves key in front of beforeKey, or to the end without one.
+local function MoveFavourite(key, beforeKey)
+    local keys = {}
+    for _, k in ipairs(FavouriteKeys()) do
+        if k == beforeKey then keys[#keys + 1] = key end
+        if k ~= key then keys[#keys + 1] = k end
+    end
+    if not beforeKey then keys[#keys + 1] = key end
+    SaveFavouriteOrder(keys)
+end
 
 local function TooltipSide(owner)
     local x = owner:GetCenter()
@@ -384,10 +435,173 @@ local function Row_OnClick(row, mouseButton)
     end
 end
 
+-- The star is only made transparent, never hidden: it must keep receiving the
+-- mouse when the cursor moves onto it from the row.
+local function UpdateStar(row, hovered)
+    local e = row.entry
+    local favourite = e and db.favourites[e.key]
+    row.star.tex:SetDesaturated(not favourite)
+    if favourite then
+        row.star:SetAlpha(1)
+    else
+        row.star:SetAlpha(hovered and 0.6 or 0)
+    end
+end
+
+local function Star_OnEnter(star)
+    local row = star:GetParent()
+    local e = row.entry
+    if not e or reorder then return end
+    UpdateStar(row, true)
+    row:LockHighlight()
+    GameTooltip:SetOwner(star, "ANCHOR_NONE")
+    AnchorTooltip(row)
+    GameTooltip:SetText(db.favourites[e.key] and "Remove from favourites" or "Add to favourites")
+    GameTooltip:Show()
+end
+
+local function Star_OnLeave(star)
+    if reorder then return end
+    local row = star:GetParent()
+    UpdateStar(row, false)
+    row:UnlockHighlight()
+    GameTooltip:Hide()
+end
+
+local function Star_OnClick(star, mouseButton)
+    local row = star:GetParent()
+    local e = row.entry
+    if not e then return end
+    if mouseButton ~= "LeftButton" then
+        Row_OnClick(row, mouseButton) -- only left-click belongs to the star
+        return
+    end
+    if db.favourites[e.key] then
+        db.favourites[e.key] = nil
+    else
+        AddFavourite(e.key)
+    end
+    GameTooltip:Hide()
+    BuildMenu()
+    -- The row under the cursor may now be a different addon.
+    if star:IsVisible() and star:IsMouseOver() then Star_OnEnter(star) end
+end
+
+----------------------------------------------------------------------
+-- Reordering favourites by their drag handle
+----------------------------------------------------------------------
+local HANDLE_ALPHA = 0.4
+
+local dropMarker = CreateFrame("Frame", nil, menu)
+dropMarker:SetFrameLevel(menu:GetFrameLevel() + 10) -- above the rows
+dropMarker:Hide()
+do
+    local line = dropMarker:CreateTexture(nil, "OVERLAY")
+    line:SetColorTexture(1, 0.82, 0, 1)
+    line:SetAllPoints()
+end
+
+local function EndReorder(drop)
+    local state = reorder
+    if not state then return end
+    reorder = nil
+    dropMarker:Hide()
+    state.row:SetAlpha(1)
+    state.row:UnlockHighlight()
+    state.row.handle:SetAlpha(HANDLE_ALPHA)
+    GameTooltip:Hide()
+    -- The slots on either side of the dragged row leave it where it is.
+    local slot = state.slot
+    if drop and slot and slot ~= state.from and slot ~= state.from + 1 then
+        local target = slot <= layout.favCount and rows[slot].entry
+        MoveFavourite(state.key, target and target.key)
+        BuildMenu()
+    end
+end
+
+-- Finds the slot under the cursor (the favourite is dropped in front of it) and
+-- shows the marker there. Anything past the last favourite is the last slot.
+local function UpdateReorder()
+    local x, y = GetCursorPosition()
+    local scale = menu:GetEffectiveScale()
+    x = x / scale - menu:GetLeft() - PADDING
+    y = menu:GetTop() - PADDING - y / scale
+
+    local count, cols, rowWidth = layout.favCount, layout.cols, layout.rowWidth
+    local favRows = math.ceil(count / cols)
+    local slot
+    dropMarker:ClearAllPoints()
+    if cols == 1 then
+        local r = math.max(0, math.min(math.floor(y / ROW_HEIGHT + 0.5), count))
+        slot = r + 1
+        dropMarker:SetSize(rowWidth, 2)
+        dropMarker:SetPoint("LEFT", menu, "TOPLEFT", PADDING, -PADDING - r * ROW_HEIGHT)
+    else
+        local r = math.max(0, math.floor(y / ROW_HEIGHT))
+        local col = math.max(0, math.min(math.floor(x / rowWidth + 0.5), cols))
+        slot = r * cols + col + 1
+        if r >= favRows or slot > count then
+            slot = count + 1
+            r = favRows - 1
+            col = (count - 1) % cols + 1
+        end
+        dropMarker:SetSize(2, ROW_HEIGHT)
+        dropMarker:SetPoint("TOP", menu, "TOPLEFT", PADDING + col * rowWidth, -PADDING - r * ROW_HEIGHT)
+    end
+    reorder.slot = slot
+    dropMarker:SetShown(slot ~= reorder.from and slot ~= reorder.from + 1)
+end
+
+local function Handle_OnEnter(handle)
+    if reorder then return end
+    local row = handle:GetParent()
+    handle:SetAlpha(1)
+    row:LockHighlight()
+    GameTooltip:SetOwner(handle, "ANCHOR_NONE")
+    AnchorTooltip(row)
+    GameTooltip:SetText("Drag to reorder")
+    GameTooltip:Show()
+end
+
+local function Handle_OnLeave(handle)
+    if reorder then return end
+    handle:SetAlpha(HANDLE_ALPHA)
+    handle:GetParent():UnlockHighlight()
+    GameTooltip:Hide()
+end
+
+local function Handle_OnMouseDown(handle, mouseButton)
+    local row = handle:GetParent()
+    if mouseButton ~= "LeftButton" or not row.entry then return end
+    GameTooltip:Hide()
+    reorder = { key = row.entry.key, row = row, from = row.index }
+    row:SetAlpha(0.4)
+end
+
+local function Handle_OnMouseUp(handle, mouseButton)
+    if mouseButton == "LeftButton" then
+        EndReorder(true)
+    elseif not reorder and handle:IsMouseOver() then
+        Row_OnClick(handle:GetParent(), mouseButton) -- only left belongs to the handle
+    end
+end
+
+local function Handle_OnUpdate(handle)
+    if not reorder or reorder.row.handle ~= handle then return end
+    if IsMouseButtonDown("LeftButton") then
+        UpdateReorder()
+    else
+        EndReorder(true)
+    end
+end
+
+menu:SetScript("OnHide", function() EndReorder(false) end) -- e.g. Escape
+
 local function GetRow(i)
     local row = rows[i]
     if row then return row end
     row = CreateFrame("Button", nil, menu)
+    row.index = i
     row:SetHeight(ROW_HEIGHT)
     row:RegisterForClicks("AnyUp")
 
@@ -400,14 +614,54 @@ local function GetRow(i)
     row.icon:SetSize(ICON_SIZE, ICON_SIZE)
     row.icon:SetPoint("LEFT", 4, 0)
 
+    local star = CreateFrame("Button", nil, row)
+    star:SetSize(STAR_WIDTH, ROW_HEIGHT)
+    star:SetPoint("RIGHT")
+    star:RegisterForClicks("AnyUp")
+    star.tex = star:CreateTexture(nil, "ARTWORK")
+    star.tex:SetSize(STAR_SIZE, STAR_SIZE)
+    star.tex:SetPoint("CENTER")
+    star.tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1") -- yellow star
+    star:SetScript("OnEnter", Star_OnEnter)
+    star:SetScript("OnLeave", Star_OnLeave)
+    star:SetScript("OnClick", Star_OnClick)
+    row.star = star
+
+    local handle = CreateFrame("Frame", nil, row)
+    handle:SetSize(HANDLE_WIDTH, ROW_HEIGHT)
+    handle:SetPoint("RIGHT", star, "LEFT")
+    handle:EnableMouse(true)
+    handle:SetAlpha(HANDLE_ALPHA)
+    for n = -1, 1 do
+        local line = handle:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(1, 1, 1, 1)
+        line:SetSize(8, 1)
+        line:SetPoint("CENTER", 0, n * 3)
+    end
+    handle:SetScript("OnEnter", Handle_OnEnter)
+    handle:SetScript("OnLeave", Handle_OnLeave)
+    handle:SetScript("OnMouseDown", Handle_OnMouseDown)
+    handle:SetScript("OnMouseUp", Handle_OnMouseUp)
+    handle:SetScript("OnUpdate", Handle_OnUpdate)
+    handle:Hide()
+    row.handle = handle
+
     row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    row.text:SetPoint("RIGHT", -4, 0)
+    row.text:SetPoint("RIGHT", handle, "LEFT", 0, 0)
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(false)
 
-    row:SetScript("OnEnter", Row_OnEnter)
-    row:SetScript("OnLeave", Row_OnLeave)
+    row:SetScript("OnEnter", function(self)
+        if reorder then return end
+        UpdateStar(self, true)
+        Row_OnEnter(self)
+    end)
+    row:SetScript("OnLeave", function(self)
+        if reorder then return end
+        UpdateStar(self, false)
+        Row_OnLeave(self)
+    end)
     row:SetScript("OnClick", Row_OnClick)
     rows[i] = row
     return row
@@ -436,19 +690,120 @@ local function AnchorBeside(frame)
     end
 end
 
-local function AnchorMenu() AnchorBeside(menu) end
+-- Resize handle on the edge of the list that isn't anchored to the button.
+-- Dragging it changes how many rows fit before another column is added.
+local resize -- drag state, nil unless dragging
 
-local function BuildMenu()
+local grip = CreateFrame("Frame", nil, menu)
+grip:SetHeight(PADDING)
+grip:EnableMouse(true)
+
+local gripLine = grip:CreateTexture(nil, "ARTWORK")
+gripLine:SetColorTexture(0.8, 0.8, 0.8, 1)
+gripLine:SetSize(30, 2)
+gripLine:SetPoint("CENTER")
+gripLine:SetAlpha(0.3)
+
+local function ScreenRows()
+    local room = UIParent:GetHeight() - PADDING * 2 - SEPARATOR_HEIGHT
+    return math.max(MIN_ROWS, math.floor(room / ROW_HEIGHT))
+end
+
+local function RowsForHeight(height)
+    local room = height - PADDING * 2
+    if separator:IsShown() then room = room - SEPARATOR_HEIGHT end
+    local n = math.floor(room / ROW_HEIGHT + 0.5)
+    return math.max(MIN_ROWS, math.min(n, ScreenRows()))
+end
+
+local function CursorY()
+    local _, y = GetCursorPosition()
+    return y / menu:GetEffectiveScale()
+end
+
+local function ShowGripTooltip()
+    GameTooltip:SetOwner(grip, db.direction == "UP" and "ANCHOR_TOP" or "ANCHOR_BOTTOM")
+    if resize then
+        GameTooltip:SetText("Up to " .. resize.rows .. " rows")
+    else
+        GameTooltip:SetText("Drag to resize")
+    end
+    GameTooltip:Show()
+end
+
+local function StopResize()
+    if not resize then return end
+    resize = nil
+    gripLine:SetAlpha(grip:IsMouseOver() and 0.9 or 0.3)
+    GameTooltip:Hide()
+end
+
+grip:SetScript("OnEnter", function()
+    gripLine:SetAlpha(0.9)
+    ShowGripTooltip()
+end)
+
+grip:SetScript("OnLeave", function()
+    if resize then return end
+    gripLine:SetAlpha(0.3)
+    GameTooltip:Hide()
+end)
+
+grip:SetScript("OnMouseDown", function(_, mouseButton)
+    if mouseButton ~= "LeftButton" then return end
+    local height = menu:GetHeight()
+    resize = { y = CursorY(), height = height, rows = RowsForHeight(height) }
+end)
+
+grip:SetScript("OnMouseUp", function(_, mouseButton)
+    if mouseButton == "LeftButton" then StopResize() end
+end)
+grip:SetScript("OnHide", StopResize)
+
+grip:SetScript("OnUpdate", function()
+    if not resize then return end
+    if not IsMouseButtonDown("LeftButton") then
+        StopResize()
+        return
+    end
+    local moved = CursorY() - resize.y
+    if db.direction ~= "UP" then moved = -moved end
+    local n = RowsForHeight(resize.height + moved)
+    if n ~= resize.rows then
+        resize.rows = n
+        db.maxRows = n
+        BuildMenu()
+        ShowGripTooltip()
+    end
+end)
+
+local function AnchorMenu()
+    AnchorBeside(menu)
+    local edge = db.direction == "UP" and "TOP" or "BOTTOM"
+    grip:ClearAllPoints()
+    grip:SetPoint(edge .. "LEFT", menu, edge .. "LEFT", PADDING, 0)
+    grip:SetPoint(edge .. "RIGHT", menu, edge .. "RIGHT", -PADDING, 0)
+end
+
+function BuildMenu()
+    EndReorder(false)
     Scan()
 
     local list = {}
+    local favCount = 0
     for _, e in pairs(entries) do
         if EntryVisible(e) then
             e.label = Truncate(StripCodes(EntryLabel(e)), MAX_CHARS)
             list[#list + 1] = e
+            if db.favourites[e.key] then favCount = favCount + 1 end
         end
     end
-    table.sort(list, function(a, b) return a.label:lower() < b.label:lower() end)
+    table.sort(list, function(a, b)
+        local favA = db.favourites[a.key] or math.huge
+        local favB = db.favourites[b.key] or math.huge
+        if favA ~= favB then return favA < favB end
+        return a.label:lower() < b.label:lower()
+    end)
 
     local textWidth = 0
     for i, e in ipairs(list) do
@@ -456,6 +811,10 @@ local function BuildMenu()
         row.entry = e
         row.text:SetText(e.label)
         ApplyIcon(row.icon, e)
+        row:UnlockHighlight()
+        UpdateStar(row, false)
+        row.handle:SetAlpha(HANDLE_ALPHA)
+        row.handle:SetShown(favCount > 1 and i <= favCount)
         textWidth = math.max(textWidth, row.text:GetStringWidth())
         row:Show()
     end
@@ -464,23 +823,53 @@ local function BuildMenu()
         rows[i]:Hide()
     end
 
+    separator:Hide()
+    grip:SetShown(#list > MIN_ROWS) -- short lists never need a second column
     if #list == 0 then
         emptyText:Show()
         menu:SetSize(emptyText:GetStringWidth() + PADDING * 4, ROW_HEIGHT + PADDING * 2)
     else
         emptyText:Hide()
-        local rowWidth = math.ceil(4 + ICON_SIZE + 6 + textWidth + 8)
-        local perCol = math.min(#list, MAX_ROWS)
-        local cols = math.ceil(#list / perCol)
-        for i in ipairs(list) do
-            local col = math.floor((i - 1) / perCol)
-            local r = (i - 1) % perCol
-            local row = rows[i]
-            row:SetWidth(rowWidth)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", menu, "TOPLEFT", PADDING + col * rowWidth, -PADDING - r * ROW_HEIGHT)
+        local rowWidth = math.ceil(4 + ICON_SIZE + 6 + textWidth + 4 + HANDLE_WIDTH + STAR_WIDTH)
+        local y = PADDING
+
+        -- Fewest columns that keep both sections together within the row limit,
+        -- without getting wider than the screen.
+        local maxRows = math.max(MIN_ROWS, math.min(db.maxRows, ScreenRows()))
+        local maxCols = math.floor((UIParent:GetWidth() - PADDING * 2) / rowWidth)
+        local cols = 1
+        while cols < maxCols
+            and math.ceil(favCount / cols) + math.ceil((#list - favCount) / cols) > maxRows do
+            cols = cols + 1
         end
-        menu:SetSize(PADDING * 2 + cols * rowWidth, PADDING * 2 + perCol * ROW_HEIGHT)
+        layout.favCount, layout.cols, layout.rowWidth = favCount, cols, rowWidth
+
+        -- Lays out list[first..last] left to right, then down, starting at y.
+        local function Section(first, last)
+            for i = first, last do
+                local col = (i - first) % cols
+                local r = math.floor((i - first) / cols)
+                local row = rows[i]
+                row:SetWidth(rowWidth)
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", menu, "TOPLEFT", PADDING + col * rowWidth, -y - r * ROW_HEIGHT)
+            end
+            y = y + math.ceil((last - first + 1) / cols) * ROW_HEIGHT
+        end
+
+        if favCount > 0 and favCount < #list then
+            Section(1, favCount)
+            local lineY = -y - math.floor(SEPARATOR_HEIGHT / 2)
+            separator:ClearAllPoints()
+            separator:SetPoint("TOPLEFT", menu, "TOPLEFT", PADDING, lineY)
+            separator:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PADDING, lineY)
+            separator:Show()
+            y = y + SEPARATOR_HEIGHT
+            Section(favCount + 1, #list)
+        else
+            Section(1, #list)
+        end
+        menu:SetSize(PADDING * 2 + cols * rowWidth, y + PADDING)
     end
     AnchorMenu()
 end
@@ -501,6 +890,7 @@ end
 local openedAt, lastHover, sinceCheck = 0, 0, 0
 
 local function ListHovered()
+    if resize or reorder then return true end
     if menu:IsMouseOver() or (toggle and toggle:IsMouseOver()) then return true end
     -- An options menu an addon opened from a row (right-click) counts as the list.
     if Menu and Menu.GetManager then
@@ -851,7 +1241,9 @@ local function CreateOptionsPanel()
 
     local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", rescan, "BOTTOMLEFT", 0, -16)
-    hint:SetText("Right-click the minimap button to choose which addons appear in the list.")
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Right-click the minimap button to choose which addons appear in the list.\n"
+        .. "Hover an addon in the list and click its star to make it a favourite.")
 
     function panel:Refresh()
         pin:SetChecked(db.locked)
@@ -914,6 +1306,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         for k, v in pairs(DEFAULTS) do
             if db[k] == nil then db[k] = (type(v) == "table") and {} or v end
         end
+        SaveFavouriteOrder(FavouriteKeys()) -- number any without a position
         CreateOptionsPanel()
     elseif event == "PLAYER_LOGIN" then
         PlaceToggle()

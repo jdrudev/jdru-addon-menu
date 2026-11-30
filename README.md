@@ -8,7 +8,8 @@ For **WoW: Forever** only (Interface 16001).
 
 Moves every addon minimap button off the minimap. A single button sits on the
 minimap edge instead. Click it and you get a list of addons: icon on the left,
-name on the right (cut off at 30 characters), sorted A–Z.
+name on the right (cut off at 30 characters), sorted A–Z. Favourites go at the
+top, above a separator.
 
 ## Install
 
@@ -27,6 +28,11 @@ the `Interface` folder for Forever.
 - **Left-click** the minimap button to open or close the list.
 - In the list, **left-click** or **right-click** a row. It does the same as
   clicking that addon's own minimap button. Hovering shows that addon's tooltip.
+- **Favourites:** hover a row and click the star on its right to move that addon
+  to the top of the list. Click the star again to remove it. New favourites go
+  last; drag the three lines beside the star to reorder them.
+- **Resize:** drag the handle on the bottom edge of the list (top edge if it opens
+  upwards). When the addons don't fit in that height, the list adds columns.
 - **Right-click** the minimap button for options:
   - Pinned / unpinned (when unpinned, drag the button anywhere)
   - Open the list downwards or upwards
