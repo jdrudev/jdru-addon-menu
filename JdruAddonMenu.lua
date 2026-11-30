@@ -1,4 +1,4 @@
--- jdru's Addon Menu
+-- Jdru's Addon Menu
 -- Collects addon minimap buttons into a single dropdown attached to the minimap.
 
 local ADDON_NAME = ...
@@ -727,7 +727,7 @@ local function Rescan()
 end
 
 ----------------------------------------------------------------------
--- Options > AddOns > jdru's Addon Menu
+-- Options > AddOns > Jdru's Addon Menu
 ----------------------------------------------------------------------
 local settingsCategory
 
@@ -878,9 +878,9 @@ end
 ----------------------------------------------------------------------
 -- Slash command
 ----------------------------------------------------------------------
-SLASH_JDRUADDONMENU1 = "/addonmenu"
-SLASH_JDRUADDONMENU2 = "/amenu"
-SlashCmdList.JDRUADDONMENU = function(msg)
+SLASH_JdruADDONMENU1 = "/addonmenu"
+SLASH_JdruADDONMENU2 = "/amenu"
+SlashCmdList.JdruADDONMENU = function(msg)
     local cmd = strtrim(msg or ""):lower()
     if cmd == "lock" or cmd == "pin" then
         SetPinned(true); Print("pinned.")
@@ -893,7 +893,7 @@ SlashCmdList.JDRUADDONMENU = function(msg)
     elseif cmd == "rescan" then
         Print("rescanned - " .. Rescan() .. " button(s) in the menu.")
     elseif cmd == "" and OpenSettings() then
-        -- bare /addonmenu opens Options > AddOns > jdru's Addon Menu
+        -- bare /addonmenu opens Options > AddOns > Jdru's Addon Menu
     else
         Print("/addonmenu pin | unpin | up | down | reset | rescan")
         Print("/addonmenu on its own opens the options panel.")
