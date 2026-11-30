@@ -878,9 +878,9 @@ end
 ----------------------------------------------------------------------
 -- Slash command
 ----------------------------------------------------------------------
-SLASH_JdruADDONMENU1 = "/addonmenu"
-SLASH_JdruADDONMENU2 = "/amenu"
-SlashCmdList.JdruADDONMENU = function(msg)
+SLASH_JDRUADDONMENU1 = "/addonmenu"
+SLASH_JDRUADDONMENU2 = "/amenu"
+SlashCmdList.JDRUADDONMENU = function(msg)
     local cmd = strtrim(msg or ""):lower()
     if cmd == "lock" or cmd == "pin" then
         SetPinned(true); Print("pinned.")
