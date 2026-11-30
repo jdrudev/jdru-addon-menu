@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo.svg" alt="jdru addon menu" width="420"></p>
 
-# Jdru's Addon Menu
+# jdru Addon Menu
 
 Simple addon menu, because I hate the other ones.
 
@@ -46,7 +46,7 @@ the `Interface` folder for Forever.
 Slash command: `/addonmenu` (or `/amenu`) followed by
 `pin`, `unpin`, `up`, `down`, `reset` or `rescan`.
 
-Every slash command is also in **Options > AddOns > Jdru's Addon Menu**:
+Every slash command is also in **Options > AddOns > jdru Addon Menu**:
 a Pinned checkbox, Downwards / Upwards choice, and Reset position and
 Rescan buttons. The auto-close settings are only there. Typing `/addonmenu` on
 its own opens that panel.
