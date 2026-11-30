@@ -1,0 +1,23 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # lets the packager create a GitHub release with the zip
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # packager needs tags/history for the changelog
+
+      # v2.7.0 maps Interface 16xxx to WoW: Forever. Do not use the floating v2 tag.
+      - uses: BigWigsMods/packager@v2.7.0
