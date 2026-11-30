@@ -1,5 +1,4 @@
 # local build output
 *.zip
 .release/
-.claude/
 deploy.ps1
