@@ -21,3 +21,6 @@ jobs:
 
       # v2.7.0 maps Interface 16xxx to WoW: Forever. Do not use the floating v2 tag.
       - uses: BigWigsMods/packager@v2.7.0
+        with:
+          # Label shown on CurseForge. Blank before the ":" keeps the default zip name.
+          args: '-n ":{package-name}-{project-version}"'
