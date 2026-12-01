@@ -1,80 +1,77 @@
-<p align="center"><img src="assets/logo.svg" alt="jdru addon menu" width="420"></p>
+<p align="center"><img src="assets/logo.svg" alt="Jdru Addon Menu" width="420"></p>
 
 # Jdru Addon Menu
 
 Simple addon menu, because I hate the other ones.
 
-For **WoW: Forever** only (Interface 16001).
-
-Moves every addon minimap button off the minimap. A single button sits on the
-minimap edge instead. Click it and you get a list of addons: icon on the left,
-name on the right (cut off at 30 characters), sorted A–Z. Favourites go at the
-top, above a separator.
+Moves your addon buttons off the minimap and into one tidy list, opened from a
+single button on the minimap's edge. For **WoW: Forever**.
 
 ## Install
 
-Install from CurseForge, or download the zip from a GitHub release and copy
+Get it from [CurseForge](https://www.curseforge.com/wow/addons/jdru-addon-menu).
+
+To install it by hand, download the zip from
+[GitHub releases](https://github.com/jdrudev/jdru-addon-menu/releases) and copy
 the `JdruAddonMenu` folder into:
 
 ```
 World of Warcraft\_forever_\Interface\AddOns\
 ```
 
-The folder name may differ depending on your install. It's the folder that holds
-the `Interface` folder for Forever.
+## Using the list
 
-## Usage
+- **Open or close it:** left-click the minimap button. Escape also closes it.
+- **Use an addon:** left-click or right-click its name, just as you would its
+  minimap button. Hover over it to see its tooltip.
+- **Favourites:** hover over an addon and click the star to move it to the top.
+  Click the star again to remove it. Once you have two or more, drag the three
+  lines beside the star to reorder them.
+- **Resize:** drag the handle on the edge of the list. If your addons don't fit,
+  the list adds more columns. Very short lists don't have a handle.
 
-- **Left-click** the minimap button to open or close the list.
-- In the list, **left-click** or **right-click** a row. It does the same as
-  clicking that addon's own minimap button. Hovering shows that addon's tooltip.
-- **Favourites:** hover a row and click the star on its right to move that addon
-  to the top of the list. Click the star again to remove it. New favourites go
-  last; drag the three lines beside the star to reorder them.
-- **Resize:** drag the handle on the bottom edge of the list (top edge if it opens
-  upwards). When the addons don't fit in that height, the list adds columns.
-- **Right-click** the minimap button for options:
-  - Pinned / unpinned (when unpinned, drag the button anywhere)
-  - Open the list downwards or upwards
-  - Reset position
-  - **Buttons in menu**: untick an addon to put its button back on the minimap
-- **Escape** closes the list.
-- **Auto-close:** after you open the list it stays open for at least 3 seconds,
-  then closes once the mouse has been away from it for 1.5 seconds. Both times,
-  and auto-close itself, can be changed in the options.
+The list closes by itself once you move the mouse away. You can change how long
+that takes, or turn it off, in the options panel.
 
-Slash command: `/addonmenu` (or `/amenu`) followed by
-`pin`, `unpin`, `up`, `down`, `reset` or `rescan`.
+## Options
 
-Every slash command is also in **Options > AddOns > Jdru Addon Menu**:
-a Pinned checkbox, Downwards / Upwards choice, and Reset position and
-Rescan buttons. The auto-close settings are only there. Typing `/addonmenu` on
-its own opens that panel.
+**Right-click the minimap button** to:
 
-## What gets collected
+- unpin it, so you can drag it anywhere, or pin it in place
+- open the list downwards or upwards
+- reset the button's position
+- choose which addons are in the list (**Buttons in menu**). Untick one to put
+  its button back on the minimap.
 
-- All buttons made with LibDBIcon (most addons).
-- Other named buttons attached directly to the minimap.
+For auto-close settings and a rescan button, go to
+**Options > AddOns > Jdru Addon Menu** or type `/addonmenu`.
 
-Blizzard's own buttons (mail, tracking, calendar, clock, zoom, expansion
-button, addon compartment) are left alone. If an addon hides its own minimap
-button in its settings, it is left out of the list too.
+## Commands
 
-## Releasing (maintainer)
+Use `/addonmenu` or the shorter `/amenu`.
 
-Releases are built and uploaded to CurseForge (project 1842819) by GitHub
-Actions using the BigWigs packager, pinned to v2.7.0 so Interface 16001 is
-tagged as WoW: Forever.
+| Command | What it does |
+|---|---|
+| `/addonmenu` | Opens the options panel |
+| `/addonmenu pin` | Locks the minimap button in place |
+| `/addonmenu unpin` | Lets you drag the minimap button |
+| `/addonmenu up` | Opens the list upwards |
+| `/addonmenu down` | Opens the list downwards |
+| `/addonmenu reset` | Moves the minimap button back to its default spot |
+| `/addonmenu rescan` | Looks for new addon buttons |
 
-One-time setup: create an API token at CurseForge > My Account > API Tokens
-and add it to this repo as the Actions secret `CF_API_KEY`.
+## Is an addon missing?
 
-To release, push a version tag:
+- Try `/addonmenu rescan`.
+- Check that it's ticked under **Buttons in menu**.
+- Check that its minimap button isn't turned off in that addon's own settings.
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Most addon buttons are picked up automatically, but a few unusual ones may not
+be. The game's own buttons, such as mail, tracking and the calendar, stay on the
+minimap.
 
-The tag becomes the addon version, a zip is uploaded to CurseForge, and the
-same zip is attached to a GitHub release.
+## Links
+
+- [CurseForge](https://www.curseforge.com/wow/addons/jdru-addon-menu)
+- [GitHub](https://github.com/jdrudev/jdru-addon-menu)
+- [Report a problem](https://github.com/jdrudev/jdru-addon-menu/issues)
