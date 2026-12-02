@@ -27,7 +27,6 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **Favourites:** hover over an addon and click the star to move it to the top.
   Click the star again to remove it. Once you have two or more, drag the three
   lines beside the star to reorder them.
-- **Jdru addons** have a small copper coin before their icon.
 - **Resize:** drag the handle on the edge of the list. If your addons don't fit,
   the list adds more columns. Very short lists don't have a handle.
 

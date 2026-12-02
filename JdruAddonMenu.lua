@@ -13,8 +13,6 @@ local ICON_SIZE   = 16
 local STAR_SIZE   = 12
 local STAR_WIDTH  = 20   -- clickable width of the favourite star
 local HANDLE_WIDTH = 16  -- drag handle on favourites, left of the star
-local MARK_SIZE   = 10   -- copper coin before the icon on Jdru addons
-local MARK_WIDTH  = 12   -- space the coin takes, when any row shows one
 local SEPARATOR_HEIGHT = 9 -- gap between favourites and the rest
 local MIN_ROWS    = 5    -- shortest the list can be resized to
 local PADDING     = 8
@@ -612,12 +610,6 @@ local function GetRow(i)
     hl:SetBlendMode("ADD")
     hl:SetAllPoints()
 
-    row.mark = row:CreateTexture(nil, "ARTWORK")
-    row.mark:SetSize(MARK_SIZE, MARK_SIZE)
-    row.mark:SetPoint("LEFT", 4, 0)
-    row.mark:SetTexture("Interface\\MoneyFrame\\UI-CopperIcon")
-    row.mark:Hide()
-
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(ICON_SIZE, ICON_SIZE)
     row.icon:SetPoint("LEFT", 4, 0)
@@ -813,22 +805,12 @@ function BuildMenu()
         return a.label:lower() < b.label:lower()
     end)
 
-    -- Jdru addons get a copper coin before their icon. If any row has one,
-    -- every icon moves right by the same amount so they stay lined up.
-    local markOffset = 0
-    for _, e in ipairs(list) do
-        e.jdru = type(e.name) == "string" and e.name:sub(1, 4):lower() == "jdru"
-        if e.jdru then markOffset = MARK_WIDTH end
-    end
-
     local textWidth = 0
     for i, e in ipairs(list) do
         local row = GetRow(i)
         row.entry = e
         row.text:SetText(e.label)
         ApplyIcon(row.icon, e)
-        row.mark:SetShown(e.jdru)
-        row.icon:SetPoint("LEFT", 4 + markOffset, 0)
         row:UnlockHighlight()
         UpdateStar(row, false)
         row.handle:SetAlpha(HANDLE_ALPHA)
@@ -848,7 +830,7 @@ function BuildMenu()
         menu:SetSize(emptyText:GetStringWidth() + PADDING * 4, ROW_HEIGHT + PADDING * 2)
     else
         emptyText:Hide()
-        local rowWidth = math.ceil(4 + markOffset + ICON_SIZE + 6 + textWidth + 4 + HANDLE_WIDTH + STAR_WIDTH)
+        local rowWidth = math.ceil(4 + ICON_SIZE + 6 + textWidth + 4 + HANDLE_WIDTH + STAR_WIDTH)
         local y = PADDING
 
         -- Fewest columns that keep both sections together within the row limit,
