@@ -652,6 +652,13 @@ local function GetRow(i)
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(false)
 
+    -- Green underline on Jdru addons; width is set to the label's in BuildMenu.
+    row.underline = row:CreateTexture(nil, "OVERLAY")
+    row.underline:SetColorTexture(0.25, 0.9, 0.25, 1)
+    row.underline:SetHeight(1)
+    row.underline:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -1)
+    row.underline:Hide()
+
     row:SetScript("OnEnter", function(self)
         if reorder then return end
         UpdateStar(self, true)
@@ -810,6 +817,9 @@ function BuildMenu()
         local row = GetRow(i)
         row.entry = e
         row.text:SetText(e.label)
+        local jdru = type(e.name) == "string" and e.name:sub(1, 4):lower() == "jdru"
+        row.underline:SetWidth(math.max(1, row.text:GetStringWidth()))
+        row.underline:SetShown(jdru)
         ApplyIcon(row.icon, e)
         row:UnlockHighlight()
         UpdateStar(row, false)
