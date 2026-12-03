@@ -369,9 +369,20 @@ local emptyText = menu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 emptyText:SetPoint("CENTER")
 emptyText:SetText("No addon buttons found")
 
+-- A line exactly one screen pixel tall. At most UI scales a height of 1 isn't a
+-- whole pixel, and snapping can round it to nothing on some rows. Call again
+-- when the scale may have changed: each time the list is built.
+local function OnePixelTall(tex)
+    if PixelUtil and PixelUtil.SetHeight then
+        PixelUtil.SetHeight(tex, 1, 1)
+    else
+        tex:SetHeight(1)
+    end
+end
+
 local separator = menu:CreateTexture(nil, "ARTWORK")
 separator:SetColorTexture(0.6, 0.6, 0.6, 0.5)
-separator:SetHeight(1)
+OnePixelTall(separator)
 separator:Hide()
 
 local rows = {}
@@ -722,7 +733,7 @@ local function GetRow(i)
     -- Green underline on Jdru addons; width is set to the label's in BuildMenu.
     row.underline = row:CreateTexture(nil, "OVERLAY")
     row.underline:SetColorTexture(0.25, 0.9, 0.25, 1)
-    row.underline:SetHeight(1)
+    OnePixelTall(row.underline)
     row.underline:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -1)
     row.underline:Hide()
 
@@ -886,6 +897,7 @@ function BuildMenu()
         row.text:SetText(e.label)
         local jdru = type(e.name) == "string" and e.name:sub(1, 4):lower() == "jdru"
         row.underline:SetWidth(math.max(1, row.text:GetStringWidth()))
+        OnePixelTall(row.underline)
         row.underline:SetShown(jdru)
         ApplyIcon(row.icon, e)
         row:UnlockHighlight()
@@ -940,6 +952,7 @@ function BuildMenu()
             separator:ClearAllPoints()
             separator:SetPoint("TOPLEFT", menu, "TOPLEFT", PADDING, lineY)
             separator:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PADDING, lineY)
+            OnePixelTall(separator)
             separator:Show()
             y = y + SEPARATOR_HEIGHT
             Section(favCount + 1, #list)
