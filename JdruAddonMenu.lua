@@ -870,6 +870,17 @@ local function AnchorMenu()
     grip:SetPoint(edge .. "RIGHT", menu, edge .. "RIGHT", -PADDING, 0)
 end
 
+-- A Jdru addon loaded from its dev deploy (folder "<Name>-dev") gets a grey tag.
+-- Its button is named "<Name>MinimapButton" either way.
+local DEV_TAG = " |cff808080dev|r"
+local IsLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+
+local function IsDevCopy(e)
+    if e.kind ~= "button" or type(e.name) ~= "string" or not IsLoaded then return false end
+    local addon = e.name:match("^(Jdru%w+)MinimapButton$")
+    return addon ~= nil and IsLoaded(addon .. "-dev") == true
+end
+
 function BuildMenu()
     EndReorder(false)
     Scan()
@@ -896,7 +907,8 @@ function BuildMenu()
         row.entry = e
         row.text:SetText(e.label)
         local jdru = type(e.name) == "string" and e.name:sub(1, 4):lower() == "jdru"
-        row.underline:SetWidth(math.max(1, row.text:GetStringWidth()))
+        row.underline:SetWidth(math.max(1, row.text:GetStringWidth())) -- the name only, not the dev tag
+        if IsDevCopy(e) then row.text:SetText(e.label .. DEV_TAG) end
         OnePixelTall(row.underline)
         row.underline:SetShown(jdru)
         ApplyIcon(row.icon, e)
