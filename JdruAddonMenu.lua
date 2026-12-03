@@ -17,7 +17,7 @@ local SEPARATOR_HEIGHT = 9 -- gap between favourites and the rest
 local MIN_ROWS    = 5    -- shortest the list can be resized to
 local PADDING     = 8
 local MENU_GAP    = 2    -- space between the button and the list or options
-local DEFAULT_ANGLE = 240 -- degrees around the minimap (bottom-left), clear of the other Jdru buttons
+local DEFAULT_ANGLE = 225 -- degrees around the minimap: bottom-left, the usual spot for addon buttons
 
 local DEFAULTS = {
     locked     = true,    -- "pinned": can't be dragged
