@@ -80,6 +80,41 @@ local function SafeCall(fn, ...)
     return ok
 end
 
+-- Windows out of the way in combat: hidden when it starts, back when it ends.
+-- Only for plain frames: a secure one can't be shown or hidden in combat.
+local combatWatched, combatHidden = {}, {}
+
+-- Watch a window. onRestore(frame), optional, reopens it instead of frame:Show().
+-- A window opened during combat stays open. Call it after the frame's own
+-- SetScript("OnShow"), which would replace the hook.
+local function HideInCombat(frame, onRestore)
+    if combatWatched[frame] then return end
+    combatWatched[frame] = onRestore or true
+    frame:HookScript("OnShow", function(self) combatHidden[self] = nil end) -- opened again: not tucked away
+end
+
+local combatEvents = CreateFrame("Frame")
+combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+combatEvents:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        for f in pairs(combatWatched) do
+            if f:IsShown() then
+                pcall(f.Hide, f)
+                combatHidden[f] = true
+            end
+        end
+        return
+    end
+    for f in pairs(combatHidden) do
+        combatHidden[f] = nil
+        local restore = combatWatched[f]
+        if not f:IsShown() then
+            if type(restore) == "function" then SafeCall(restore, f) else f:Show() end
+        end
+    end
+end)
+
 local function StripCodes(s)
     s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     s = s:gsub("|T.-|t", ""):gsub("|A.-|a", "")
@@ -949,6 +984,12 @@ menu:SetScript("OnShow", function()
     openedAt = GetTime()
     lastHover = openedAt
     sinceCheck = 0
+end)
+
+-- Out of the way in a fight, and back afterwards with fresh rows
+HideInCombat(menu, function()
+    BuildMenu()
+    menu:Show()
 end)
 
 menu:SetScript("OnUpdate", function(self, elapsed)
