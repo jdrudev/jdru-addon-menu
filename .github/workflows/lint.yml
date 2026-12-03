@@ -1,0 +1,16 @@
+name: Lint
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  luacheck:
+    runs-on: ubuntu-latest
+    continue-on-error: true # a warning only: it never blocks a release
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y lua-check
+      # 1xx are globals: the game's functions are all globals
+      - run: luacheck . --std lua51 --ignore "1.." 212 --no-max-line-length

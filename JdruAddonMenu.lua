@@ -17,7 +17,7 @@ local SEPARATOR_HEIGHT = 9 -- gap between favourites and the rest
 local MIN_ROWS    = 5    -- shortest the list can be resized to
 local PADDING     = 8
 local MENU_GAP    = 2    -- space between the button and the list or options
-local DEFAULT_ANGLE = 225 -- degrees around the minimap (225 = bottom-left)
+local DEFAULT_ANGLE = 240 -- degrees around the minimap (bottom-left), clear of the other Jdru buttons
 
 local DEFAULTS = {
     locked     = true,    -- "pinned": can't be dragged
@@ -69,6 +69,16 @@ hiddenParent:Hide()
 -- Helpers
 ----------------------------------------------------------------------
 local function Print(msg) print("|cff33ff99" .. TITLE .. "|r: " .. msg) end
+
+-- Runs another addon's code (its tooltip, click or hover). If it fails, the error
+-- goes to the error handler, so it's reported against that code rather than this
+-- addon, and the menu carries on. Returns true if it ran without error.
+local function SafeCall(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+    return ok
+end
 
 local function StripCodes(s)
     s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -160,14 +170,33 @@ local function Capture(e)
     reparenting = false
 end
 
+-- Buttons to give back to the minimap once combat ends: a protected one can't be
+-- re-parented in combat.
+local pendingRelease = {}
+local releaseWaiter = CreateFrame("Frame")
+
 local function Release(e)
     local b = e.button
     if not b or not managed[b] then return end
+    if InCombatLockdown() and b:IsProtected() then
+        pendingRelease[e] = true
+        releaseWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    pendingRelease[e] = nil
     managed[b] = nil
     reparenting = true
     b:SetParent(e.origParent or Minimap)
     reparenting = false
 end
+
+releaseWaiter:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    for e in pairs(pendingRelease) do
+        pendingRelease[e] = nil
+        if db.ignore[e.key] then Release(e) end -- still wanted on the minimap
+    end
+end)
 
 ----------------------------------------------------------------------
 -- Scanning
@@ -374,10 +403,13 @@ local function Row_OnEnter(row)
         if d and d.OnTooltipShow then
             GameTooltip:SetOwner(row, "ANCHOR_NONE")
             AnchorTooltip(row)
-            d.OnTooltipShow(GameTooltip)
+            if not SafeCall(d.OnTooltipShow, GameTooltip) then
+                GameTooltip:SetText(EntryLabel(e))
+                GameTooltip:AddLine("This addon's tooltip failed.", 0.5, 0.5, 0.5)
+            end
             GameTooltip:Show()
         elseif d and d.OnEnter then
-            d.OnEnter(row)
+            SafeCall(d.OnEnter, row)
         else
             GameTooltip:SetOwner(row, "ANCHOR_NONE")
             AnchorTooltip(row)
@@ -388,7 +420,7 @@ local function Row_OnEnter(row)
         local b = e.button
         local fn = b and b:GetScript("OnEnter")
         if fn then
-            pcall(fn, b)
+            SafeCall(fn, b)
             if GameTooltip:IsShown() and GameTooltip:GetOwner() == b then
                 AnchorTooltip(row) -- original anchor is on the hidden button
             end
@@ -404,9 +436,9 @@ end
 local function Row_OnLeave(row)
     local e = row.entry
     if e and e.kind == "ldb" and e.dataObject and e.dataObject.OnLeave then
-        e.dataObject.OnLeave(row)
+        SafeCall(e.dataObject.OnLeave, row)
     elseif e and e.kind == "button" and e.button and e.button:GetScript("OnLeave") then
-        pcall(e.button:GetScript("OnLeave"), e.button)
+        SafeCall(e.button:GetScript("OnLeave"), e.button)
     end
     GameTooltip:Hide()
 end
@@ -421,16 +453,16 @@ local function Row_OnClick(row, mouseButton)
 
     if e.kind == "ldb" then
         local d = e.dataObject
-        if d and d.OnClick then d.OnClick(row, mouseButton) end
+        if d and d.OnClick then SafeCall(d.OnClick, row, mouseButton) end
     else
         local b = e.button
         if b:GetScript("OnClick") then
-            b:Click(mouseButton)
+            SafeCall(b.Click, b, mouseButton)
         else
             local down = b:GetScript("OnMouseDown")
             local up = b:GetScript("OnMouseUp")
-            if down then down(b, mouseButton) end
-            if up then up(b, mouseButton, true) end
+            if down then SafeCall(down, b, mouseButton) end
+            if up then SafeCall(up, b, mouseButton, true) end
         end
     end
 end
@@ -1139,7 +1171,11 @@ local function CreateOptionsPanel()
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText(TITLE)
+    -- the release tag, e.g. "v1.2.0"; a local copy still has the packager's placeholder
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local version = get and get(ADDON_NAME, "Version")
+    version = type(version) == "string" and (version:find("@") and "dev" or "v" .. version:gsub("^v", "")) or nil
+    title:SetText(TITLE .. (version and "  |cff999999" .. version .. "|r" or ""))
 
     local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
@@ -1271,6 +1307,10 @@ local function CreateOptionsPanel()
 end
 
 local function OpenSettings()
+    if settingsCategory and InCombatLockdown() then -- opening the panel is restricted in combat
+        Print("the options can't open in combat.")
+        return true
+    end
     if settingsCategory and Settings.OpenToCategory then
         Settings.OpenToCategory(settingsCategory:GetID())
         return true
