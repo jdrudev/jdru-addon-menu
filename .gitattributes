@@ -1,0 +1,2 @@
+# LF everywhere, so files match on Windows and in CI
+* text=auto eol=lf

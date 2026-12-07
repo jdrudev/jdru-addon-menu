@@ -7,6 +7,7 @@
       .sub { fill: #A0A0AB; }
     }
   </style>
+  <!-- glyph: list-plus -->
   <rect width="128" height="128" rx="28" fill="#FF5A36"/>
   <g fill="#FFFFFF">
     <rect x="28" y="36" width="72" height="12" rx="6"/>

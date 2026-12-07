@@ -27,7 +27,8 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **Favourites:** hover over an addon and click the star to move it to the top.
   Click the star again to remove it. Once you have two or more, drag the three
   lines beside the star to reorder them.
-- **Jdru addons** have their name underlined in green.
+- **Jdru addons** have their name underlined in green, and a test copy is marked
+  "dev" in grey.
 - **Resize:** drag the handle on the edge of the list. If your addons don't fit,
   the list adds more columns. Very short lists don't have a handle.
 
@@ -45,31 +46,22 @@ that takes, or turn it off, in the options panel.
   its button back on the minimap.
 
 For auto-close settings and a rescan button, go to
-**Options > AddOns > Jdru Addon Menu** or type `/addonmenu`.
-
-## Commands
-
-Use `/addonmenu` or the shorter `/amenu`.
-
-| Command | What it does |
-|---|---|
-| `/addonmenu` | Opens the options panel |
-| `/addonmenu pin` | Locks the minimap button in place |
-| `/addonmenu unpin` | Lets you drag the minimap button |
-| `/addonmenu up` | Opens the list upwards |
-| `/addonmenu down` | Opens the list downwards |
-| `/addonmenu reset` | Moves the minimap button back to its default spot |
-| `/addonmenu rescan` | Looks for new addon buttons |
+**Options > AddOns > Jdru Addon Menu**.
 
 ## Is an addon missing?
 
-- Try `/addonmenu rescan`.
+- Click **Rescan buttons** in **Options > AddOns > Jdru Addon Menu**.
 - Check that it's ticked under **Buttons in menu**.
 - Check that its minimap button isn't turned off in that addon's own settings.
 
 Most addon buttons are picked up automatically, but a few unusual ones may not
 be. The game's own buttons, such as mail, tracking and the calendar, stay on the
 minimap.
+
+## Is something wrong?
+
+Tick **Report all errors** at the bottom of the options page, and have BugSack on (or type
+`/console scriptErrors 1`). Every error the addon catches then shows, ready to copy into a report.
 
 ## Links
 

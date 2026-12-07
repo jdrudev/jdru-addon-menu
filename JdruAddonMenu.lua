@@ -1,8 +1,8 @@
 -- Jdru Addon Menu
 -- Collects addon minimap buttons into a single dropdown attached to the minimap.
 
-local ADDON_NAME = ...
-local TITLE = "Jdru Addon Menu"
+local ADDON_NAME, ns = ...
+local TITLE = ns.TITLE -- from the .toc, by Shared.lua
 
 ----------------------------------------------------------------------
 -- Settings
@@ -68,52 +68,10 @@ hiddenParent:Hide()
 ----------------------------------------------------------------------
 -- Helpers
 ----------------------------------------------------------------------
-local function Print(msg) print("|cff33ff99" .. TITLE .. "|r: " .. msg) end
-
--- Runs another addon's code (its tooltip, click or hover). If it fails, the error
--- goes to the error handler, so it's reported against that code rather than this
--- addon, and the menu carries on. Returns true if it ran without error.
-local function SafeCall(fn, ...)
-    if type(fn) ~= "function" then return false end
-    local ok, err = pcall(fn, ...)
-    if not ok then geterrorhandler()(err) end
-    return ok
-end
-
--- Windows out of the way in combat: hidden when it starts, back when it ends.
--- Only for plain frames: a secure one can't be shown or hidden in combat.
-local combatWatched, combatHidden = {}, {}
-
--- Watch a window. onRestore(frame), optional, reopens it instead of frame:Show().
--- A window opened during combat stays open. Call it after the frame's own
--- SetScript("OnShow"), which would replace the hook.
-local function HideInCombat(frame, onRestore)
-    if combatWatched[frame] then return end
-    combatWatched[frame] = onRestore or true
-    frame:HookScript("OnShow", function(self) combatHidden[self] = nil end) -- opened again: not tucked away
-end
-
-local combatEvents = CreateFrame("Frame")
-combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
-combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-combatEvents:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then
-        for f in pairs(combatWatched) do
-            if f:IsShown() then
-                pcall(f.Hide, f)
-                combatHidden[f] = true
-            end
-        end
-        return
-    end
-    for f in pairs(combatHidden) do
-        combatHidden[f] = nil
-        local restore = combatWatched[f]
-        if not f:IsShown() then
-            if type(restore) == "function" then SafeCall(restore, f) else f:Show() end
-        end
-    end
-end)
+-- The shared helpers (Shared.lua). SafeCall runs other addons' code (their tooltips,
+-- clicks and hovers). HideInCombat must be called after the frame's own
+-- SetScript("OnShow"), which would replace its hook.
+local Print, SafeCall, HideInCombat = ns.Print, ns.SafeCall, ns.HideInCombat
 
 local function StripCodes(s)
     s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -215,7 +173,7 @@ local function Release(e)
     if not b or not managed[b] then return end
     if InCombatLockdown() and b:IsProtected() then
         pendingRelease[e] = true
-        releaseWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        ns.RegisterEvents(releaseWaiter, "PLAYER_REGEN_ENABLED")
         return
     end
     pendingRelease[e] = nil
@@ -350,19 +308,13 @@ end
 ----------------------------------------------------------------------
 -- The dropdown list
 ----------------------------------------------------------------------
-local menu = CreateFrame("Frame", "JdruAddonMenuList", UIParent, "BackdropTemplate")
+-- Drawn like the game's hover tooltip: the same template, so Forever's tooltip
+-- frame and background, whatever the game makes them.
+local menu = CreateFrame("Frame", "JdruAddonMenuList", UIParent, "TooltipBackdropTemplate")
 menu:SetFrameStrata("DIALOG")
 menu:SetClampedToScreen(true)
 menu:EnableMouse(true)
 menu:Hide()
-menu:SetBackdrop({
-    bgFile   = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-})
-menu:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
-menu:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
 tinsert(UISpecialFrames, "JdruAddonMenuList") -- Escape closes it
 
 local emptyText = menu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -996,7 +948,7 @@ local function ListHovered()
     if menu:IsMouseOver() or (toggle and toggle:IsMouseOver()) then return true end
     -- An options menu an addon opened from a row (right-click) counts as the list.
     if Menu and Menu.GetManager then
-        local ok, over = pcall(function()
+        local ok, over = ns.Try(function()
             local open = Menu.GetManager():GetOpenMenu()
             return open and open:IsMouseOver()
         end)
@@ -1099,11 +1051,7 @@ local optionsOpen = false
 local optionsClosedAt, mouseDownAt
 
 local function OpenOptions(owner)
-    if not MenuUtil or not MenuUtil.CreateContextMenu then
-        Print("type /addonmenu for options.")
-        return
-    end
-    local options = MenuUtil.CreateContextMenu(owner, function(_, root)
+    local options = ns.ContextMenu(function(_, root) -- drawn like the hover tooltip
         root:CreateTitle(TITLE)
         root:CreateCheckbox("Pinned (can't drag)",
             function() return db.locked end,
@@ -1141,8 +1089,11 @@ local function OpenOptions(owner)
                 end)
         end
         if #keys == 0 then sub:CreateTitle("None found") end
-    end)
-    if not options then return end
+    end, owner)
+    if not options then
+        Print("its options are in Options > AddOns.") -- no menus in this game
+        return
+    end
 
     optionsOpen = true
     options:SetClosedCallback(function()
@@ -1180,7 +1131,7 @@ end)
 toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 ----------------------------------------------------------------------
--- Actions (shared by the slash command and the Options panel)
+-- Actions used by the Options panel
 ----------------------------------------------------------------------
 local panel -- forward declaration; refreshed after each action
 
@@ -1227,25 +1178,12 @@ end
 ----------------------------------------------------------------------
 -- Options > AddOns > Jdru Addon Menu
 ----------------------------------------------------------------------
-local settingsCategory
-
-local function CreateOptionsPanel()
-    if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
-
+-- Built at login by Shared.lua, which adds it to Options > AddOns
+ns.RegisterOptions(function()
     panel = CreateFrame("Frame")
     panel:Hide()
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    -- the release tag, e.g. "v1.2.0"; a local copy still has the packager's placeholder
-    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local version = get and get(ADDON_NAME, "Version")
-    version = type(version) == "string" and (version:find("@") and "dev" or "v" .. version:gsub("^v", "")) or nil
-    title:SetText(TITLE .. (version and "  |cff999999" .. version .. "|r" or ""))
-
-    local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-    sub:SetText("Collects addon minimap buttons into one dropdown on the minimap.")
+    local top = ns.OptionsHeader(panel) -- icon, title and version, tagline
 
     local function Label(anchor, text, template)
         local fs = panel:CreateFontString(nil, "ARTWORK", template or "GameFontHighlight")
@@ -1256,7 +1194,7 @@ local function CreateOptionsPanel()
 
     -- Pinned
     local pin = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    pin:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", -2, -20)
+    pin:SetPoint("TOPLEFT", top, "BOTTOMLEFT", -2, -16)
     Label(pin, "Pinned (can't drag the minimap button)")
     pin:SetScript("OnClick", function(self) SetPinned(self:GetChecked() and true or false) end)
 
@@ -1286,17 +1224,8 @@ local function CreateOptionsPanel()
     ac:SetScript("OnClick", function(self) SetAutoClose(self:GetChecked() and true or false) end)
 
     local function Slider(anchor, label, minV, maxV, key)
-        local s = CreateFrame("Slider", nil, panel, "BackdropTemplate")
-        s:SetOrientation("HORIZONTAL")
+        local s = CreateFrame("Slider", nil, panel, "UISliderTemplate") -- the game's own slider bar
         s:SetSize(220, 17)
-        s:SetHitRectInsets(0, 0, -10, -10)
-        s:SetBackdrop({
-            bgFile   = "Interface\\Buttons\\UI-SliderBar-Background",
-            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-            tile = true, tileSize = 8, edgeSize = 8,
-            insets = { left = 3, right = 3, top = 6, bottom = 6 },
-        })
-        s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
         s:SetMinMaxValues(minV, maxV)
         s:SetValueStep(TIME_STEP)
         s:SetObeyStepOnDrag(true)
@@ -1367,54 +1296,14 @@ local function CreateOptionsPanel()
         found:SetText(CountEntries() .. " button(s) in the menu")
     end
     panel:SetScript("OnShow", panel.Refresh)
-
-    settingsCategory = Settings.RegisterCanvasLayoutCategory(panel, TITLE)
-    Settings.RegisterAddOnCategory(settingsCategory)
-end
-
-local function OpenSettings()
-    if settingsCategory and InCombatLockdown() then -- opening the panel is restricted in combat
-        Print("the options can't open in combat.")
-        return true
-    end
-    if settingsCategory and Settings.OpenToCategory then
-        Settings.OpenToCategory(settingsCategory:GetID())
-        return true
-    end
-end
-
-----------------------------------------------------------------------
--- Slash command
-----------------------------------------------------------------------
-SLASH_JDRUADDONMENU1 = "/addonmenu"
-SLASH_JDRUADDONMENU2 = "/amenu"
-SlashCmdList.JDRUADDONMENU = function(msg)
-    local cmd = strtrim(msg or ""):lower()
-    if cmd == "lock" or cmd == "pin" then
-        SetPinned(true); Print("pinned.")
-    elseif cmd == "unlock" or cmd == "unpin" then
-        SetPinned(false); Print("unpinned - drag the button to move it.")
-    elseif cmd == "up" or cmd == "down" then
-        SetDirection(cmd:upper()); Print("opens " .. cmd .. "wards.")
-    elseif cmd == "reset" then
-        ResetPosition(); Print("position reset.")
-    elseif cmd == "rescan" then
-        Print("rescanned - " .. Rescan() .. " button(s) in the menu.")
-    elseif cmd == "" and OpenSettings() then
-        -- bare /addonmenu opens Options > AddOns > Jdru Addon Menu
-    else
-        Print("/addonmenu pin | unpin | up | down | reset | rescan")
-        Print("/addonmenu on its own opens the options panel.")
-    end
-end
+    return panel
+end)
 
 ----------------------------------------------------------------------
 -- Events
 ----------------------------------------------------------------------
 local events = CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
+ns.RegisterEvents(events, "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
         JdruAddonMenuDB = JdruAddonMenuDB or {}
@@ -1423,7 +1312,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
             if db[k] == nil then db[k] = (type(v) == "table") and {} or v end
         end
         SaveFavouriteOrder(FavouriteKeys()) -- number any without a position
-        CreateOptionsPanel()
     elseif event == "PLAYER_LOGIN" then
         PlaceToggle()
         local lib = LibStub and LibStub("LibDBIcon-1.0", true)

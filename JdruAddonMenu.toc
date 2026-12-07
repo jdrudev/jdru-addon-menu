@@ -8,4 +8,5 @@
 ## SavedVariables: JdruAddonMenuDB
 ## X-Curse-Project-ID: 1842819
 
+Shared.lua
 JdruAddonMenu.lua

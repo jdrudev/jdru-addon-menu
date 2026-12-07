@@ -1,4 +1,15 @@
-# local build output
+# Local builds
 *.zip
 .release/
-deploy.ps1
+__pycache__/
+
+# Local only
+/dev/deploy.ps1
+/dev/check.ps1
+/dev/exceptions.json
+/dev/docs
+/dev/tools/source
+
+# Windows
+Thumbs.db
+desktop.ini

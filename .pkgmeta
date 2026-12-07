@@ -1,6 +1,17 @@
+# Releases are built by .github/workflows/release.yml
 package-as: JdruAddonMenu
+
+# Without this the packager writes its own CHANGELOG.md from the git log
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
 
 ignore:
   - .github
   - assets
+  - dev
+  - .editorconfig
+  - .gitignore
+  - .gitattributes
+  - .pkgmeta
   - README.md
